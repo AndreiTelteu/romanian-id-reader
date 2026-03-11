@@ -1,0 +1,70 @@
+services:
+  web:
+    image: python:3.13-slim
+    container_name: web
+    ports:
+      - 8000:8000
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: bash -c "pip install -r requirements.txt && python app.py"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.web.rule=Host(`ocr.vreau.eu`)
+      - traefik.http.routers.web.entrypoints=websecure,web
+      - traefik.http.routers.web.tls=true
+      - traefik.http.routers.web.tls.certresolver=letsencrypt
+      - traefik.http.routers.web.service=web
+      - traefik.http.services.web.loadbalancer.server.port=8000
+    networks:
+      - traefik
+    depends_on:
+      - ocr
+      - text
+
+  ocr:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: ocr
+    expose:
+      - "8080"
+    volumes:
+      - ./models:/models
+    stdin_open: true
+    tty: true
+    #-m /models/LightOnOCR-2-1B-ocr-soup-BF16.gguf
+    #--mmproj /models/mmproj-BF16.gguf
+    command: >
+      -m /models/LightOnOCR-2-1B-ocr-soup-IQ4_XS.gguf
+      --mmproj /models/mmproj-F32.gguf
+      --no-mmproj-offload
+      -t 4
+      -c 8192
+      --host 0.0.0.0
+      --port 8080
+    networks:
+      - traefik
+
+  text:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: text
+    expose:
+      - "8080"
+    volumes:
+      - ./models:/models
+    stdin_open: true
+    tty: true
+    #--mmproj /models/mmproj-Qwen_Qwen3.5-2B-bf16.gguf
+    #-m /models/Qwen_Qwen3.5-2B-bf16.gguf
+    command: >
+      -m /models/Qwen3.5-0.8B-Q4_K_M.gguf
+      --no-mmproj-offload
+      -t 4
+      -c 8192
+      --host 0.0.0.0
+      --port 8080
+    networks:
+      - traefik
+
+networks:
+  traefik:
+    external: true

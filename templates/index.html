@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>OCR Capture</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%);
+            padding: 1rem;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        .header h1 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #60a5fa;
+        }
+
+        .container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+            gap: 1rem;
+            max-width: 600px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .camera-section {
+            position: relative;
+            background: #1e293b;
+            border-radius: 16px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+        }
+
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        #preview {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #0f172a;
+            display: none;
+        }
+
+        .camera-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border: 2px dashed rgba(96, 165, 250, 0.5);
+            margin: 1rem;
+            border-radius: 8px;
+            pointer-events: none;
+        }
+
+        .camera-overlay::before {
+            content: 'Align document within frame';
+            position: absolute;
+            top: 0.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.8);
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            color: #60a5fa;
+        }
+
+        .controls {
+            display: flex;
+            gap: 0.75rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 0.875rem 1.5rem;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            min-width: 120px;
+            justify-content: center;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+        }
+
+        .btn-primary:active:not(:disabled) {
+            transform: scale(0.98);
+            box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn-secondary {
+            background: #334155;
+            color: #f8fafc;
+        }
+
+        .btn-secondary:active:not(:disabled) {
+            background: #475569;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);
+        }
+
+        .btn-success:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        .status {
+            text-align: center;
+            padding: 1rem;
+            border-radius: 12px;
+            font-size: 0.875rem;
+            display: none;
+        }
+
+        .status.loading {
+            display: block;
+            background: #1e3a5f;
+            color: #60a5fa;
+        }
+
+        .status.success {
+            display: block;
+            background: #064e3b;
+            color: #34d399;
+        }
+
+        .status.error {
+            display: block;
+            background: #7f1d1d;
+            color: #fca5a5;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 1rem;
+            height: 1rem;
+            border: 2px solid rgba(96, 165, 250, 0.3);
+            border-top-color: #60a5fa;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 0.5rem;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .result-section {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 1.25rem;
+            display: none;
+        }
+
+        .result-section.visible {
+            display: block;
+            animation: slideUp 0.3s ease;
+        }
+
+        .raw-ocr-section {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 1.25rem;
+            display: none;
+            margin-top: 1rem;
+        }
+
+        .raw-ocr-section.visible {
+            display: block;
+            animation: slideUp 0.3s ease;
+        }
+
+        .raw-ocr-section pre {
+            background: #0f172a;
+            border-radius: 8px;
+            padding: 1rem;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: #94a3b8;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .timings-section {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 1.25rem;
+            display: none;
+            margin-top: 1rem;
+        }
+
+        .timings-section.visible {
+            display: block;
+            animation: slideUp 0.3s ease;
+        }
+
+        .timing-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #334155;
+        }
+
+        .timing-item:last-child {
+            border-bottom: none;
+        }
+
+        .timing-item.total {
+            font-weight: 600;
+            color: #60a5fa;
+            border-top: 2px solid #334155;
+            margin-top: 0.5rem;
+            padding-top: 0.75rem;
+        }
+
+        .timings-section {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 1.25rem;
+            display: none;
+            margin-top: 1rem;
+        }
+
+        .timings-section.visible {
+            display: block;
+            animation: slideUp 0.3s ease;
+        }
+
+        .timing-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #334155;
+        }
+
+        .timing-item:last-child {
+            border-bottom: none;
+        }
+
+        .timing-item.total {
+            font-weight: 600;
+            color: #60a5fa;
+            border-top: 2px solid #334155;
+            margin-top: 0.5rem;
+            padding-top: 0.75rem;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result-title {
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            margin-bottom: 1rem;
+        }
+
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid #334155;
+        }
+
+        .result-item:last-child {
+            border-bottom: none;
+        }
+
+        .result-label {
+            font-size: 0.875rem;
+            color: #94a3b8;
+        }
+
+        .result-value {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #f8fafc;
+            font-family: 'Courier New', monospace;
+        }
+
+        .error-message {
+            text-align: center;
+            padding: 2rem 1rem;
+            color: #fca5a5;
+        }
+
+        .error-message .icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        #canvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>ID Card OCR Capture</h1>
+    </div>
+
+    <div class="container">
+        <div class="camera-section" id="cameraSection">
+            <video id="video" autoplay playsinline></video>
+            <img id="preview" alt="Captured">
+            <div class="camera-overlay" id="overlay"></div>
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <div class="controls">
+            <button class="btn btn-primary" id="captureBtn">
+                <span>Camera</span>
+            </button>
+            <button class="btn btn-secondary" id="retakeBtn" style="display: none;">
+                <span>Retake</span>
+            </button>
+            <button class="btn btn-success" id="uploadBtn" style="display: none;">
+                <span>Upload</span>
+            </button>
+        </div>
+
+        <div class="result-section" id="resultSection">
+            <div class="result-title">Extracted Information</div>
+            <div class="result-item">
+                <span class="result-label">CNP</span>
+                <span class="result-value" id="cnpValue">-</span>
+            </div>
+            <div class="result-item">
+                <span class="result-label">Last Name</span>
+                <span class="result-value" id="lastNameValue">-</span>
+            </div>
+            <div class="result-item">
+                <span class="result-label">First Name</span>
+                <span class="result-value" id="firstNameValue">-</span>
+            </div>
+        </div>
+
+        <div class="raw-ocr-section" id="rawOcrSection">
+            <div class="result-title">Raw OCR Output</div>
+            <pre id="rawOcrValue"></pre>
+        </div>
+
+        <div class="timings-section" id="timingsSection">
+            <div class="result-title">Processing Times</div>
+            <div class="timing-item">
+                <span class="result-label">Image Processing</span>
+                <span class="result-value" id="imgTime">-</span>
+            </div>
+            <div class="timing-item">
+                <span class="result-label">OCR Inference</span>
+                <span class="result-value" id="ocrTime">-</span>
+            </div>
+            <div class="timing-item">
+                <span class="result-label">Text Cleanup LLM</span>
+                <span class="result-value" id="cleanupTime">-</span>
+            </div>
+            <div class="timing-item total">
+                <span class="result-label">Total</span>
+                <span class="result-value" id="totalTime">-</span>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const preview = document.getElementById('preview');
+        const captureBtn = document.getElementById('captureBtn');
+        const retakeBtn = document.getElementById('retakeBtn');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const status = document.getElementById('status');
+        const overlay = document.getElementById('overlay');
+        const resultSection = document.getElementById('resultSection');
+        const cnpValue = document.getElementById('cnpValue');
+        const lastNameValue = document.getElementById('lastNameValue');
+        const timingsSection = document.getElementById('timingsSection');
+        const imgTime = document.getElementById('imgTime');
+        const ocrTime = document.getElementById('ocrTime');
+        const cleanupTime = document.getElementById('cleanupTime');
+        const totalTime = document.getElementById('totalTime');
+        const firstNameValue = document.getElementById('firstNameValue');
+        const rawOcrSection = document.getElementById('rawOcrSection');
+        const rawOcrValue = document.getElementById('rawOcrValue');
+
+        let stream = null;
+        let capturedImage = null;
+
+        async function initCamera() {
+            showStatus('Initializing camera...', 'loading');
+            
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: 'environment',
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                });
+                
+                video.srcObject = stream;
+                video.style.display = 'block';
+                preview.style.display = 'none';
+                overlay.style.display = 'block';
+                
+                hideStatus();
+            } catch (err) {
+                console.error('Camera error:', err);
+                let errorMsg = 'Unable to access camera. ';
+                if (err.name === 'NotAllowedError') {
+                    errorMsg += 'Please grant camera permission and refresh.';
+                } else if (err.name === 'NotFoundError') {
+                    errorMsg += 'No camera found on this device.';
+                } else {
+                    errorMsg += err.message;
+                }
+                showStatus(errorMsg, 'error');
+                captureBtn.disabled = true;
+            }
+        }
+
+        function capturePhoto() {
+            const cameraSection = document.querySelector('.camera-section');
+            const displayWidth = cameraSection.clientWidth;
+            const displayHeight = cameraSection.clientHeight;
+            
+            // Calculate which portion of the video is actually visible
+            const videoRatio = video.videoWidth / video.videoHeight;
+            const displayRatio = displayWidth / displayHeight;
+            
+            let sx, sy, sWidth, sHeight;
+            
+            if (videoRatio > displayRatio) {
+                // Video is wider than display - crop sides
+                sHeight = video.videoHeight;
+                sWidth = sHeight * displayRatio;
+                sx = (video.videoWidth - sWidth) / 2;
+                sy = 0;
+            } else {
+                // Video is taller than display - crop top/bottom
+                sWidth = video.videoWidth;
+                sHeight = sWidth / displayRatio;
+                sx = 0;
+                sy = (video.videoHeight - sHeight) / 2;
+            }
+            
+            // Set canvas to match display size
+            canvas.width = displayWidth;
+            canvas.height = displayHeight;
+            
+            const context = canvas.getContext('2d');
+            context.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, displayWidth, displayHeight);
+            
+            capturedImage = canvas.toDataURL('image/jpeg', 0.9);
+            preview.src = capturedImage;
+            
+            video.style.display = 'none';
+            preview.style.display = 'block';
+            overlay.style.display = 'none';
+            
+            captureBtn.style.display = 'none';
+            retakeBtn.style.display = 'flex';
+            uploadBtn.style.display = 'flex';
+        }
+
+        function retakePhoto() {
+            capturedImage = null;
+
+            video.style.display = 'block';
+            preview.style.display = 'none';
+            overlay.style.display = 'block';
+
+            captureBtn.style.display = 'flex';
+            retakeBtn.style.display = 'none';
+            uploadBtn.style.display = 'none';
+
+            resultSection.classList.remove('visible');
+            timingsSection.classList.remove('visible');
+            rawOcrSection.classList.remove('visible');
+            hideStatus();
+        }
+
+        async function uploadPhoto() {
+            if (!capturedImage) return;
+
+            showStatus('<span class="spinner"></span>Processing OCR...', 'loading');
+            captureBtn.disabled = true;
+            retakeBtn.disabled = true;
+            uploadBtn.disabled = true;
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        image: capturedImage
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                cnpValue.textContent = data.cnp || '-';
+                lastNameValue.textContent = data.last_name || '-';
+                firstNameValue.textContent = data.first_name || '-';
+                resultSection.classList.add('visible');
+
+                rawOcrSection.classList.remove('visible');
+                if (data.raw_ocr) {
+                    rawOcrValue.textContent = data.raw_ocr;
+                    rawOcrSection.classList.add('visible');
+                }
+
+                if (data.timings) {
+                    imgTime.textContent = data.timings.image_processing + 's';
+                    ocrTime.textContent = data.timings.ocr_inference + 's';
+                    cleanupTime.textContent = data.timings.text_cleanup + 's';
+                    totalTime.textContent = data.timings.total + 's';
+                    timingsSection.classList.add('visible');
+                }
+
+                showStatus('OCR completed successfully!', 'success');
+            } catch (err) {
+                console.error('Upload error:', err);
+                showStatus('Upload failed: ' + err.message, 'error');
+            } finally {
+                captureBtn.disabled = false;
+                retakeBtn.disabled = false;
+                uploadBtn.disabled = false;
+            }
+        }
+
+        function showStatus(message, type) {
+            status.innerHTML = message;
+            status.className = 'status ' + type;
+        }
+
+        function hideStatus() {
+            status.className = 'status';
+            status.textContent = '';
+        }
+
+        captureBtn.addEventListener('click', capturePhoto);
+        retakeBtn.addEventListener('click', retakePhoto);
+        uploadBtn.addEventListener('click', uploadPhoto);
+
+        window.addEventListener('beforeunload', () => {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+        });
+
+        initCamera();
+    </script>
+</body>
+</html>
